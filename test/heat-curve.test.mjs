@@ -27,6 +27,23 @@ test("WOLF preview interpolates and holds the endpoints", () => {
   assert.equal(curveAvailable("wolf", { ...values, design_flow: 24 }), false);
 });
 
+test("WOLF temperature adjustment scales with the flow temperature span", () => {
+  const values = { base: 25, start: 25, design_outdoor: -14, design_flow: 45 };
+  const outside = 5.2;
+  const base = calculateFlow("wolf", outside, values);
+  assert.equal(calculateFlow("wolf", outside, { ...values, correction: -3 }), base - 6);
+  assert.equal(calculateFlow("wolf", 25, { ...values, correction: 2 }), 29);
+});
+
+test("WOLF design flow is never used as the live target", () => {
+  const card = new Card();
+  const entity = { entity_id: "number.design", state: "45" };
+  card.config = { model: "wolf", design_flow: entity.entity_id, target: entity.entity_id };
+  card.home = { states: { [entity.entity_id]: entity } };
+  assert.equal(card.read().design_flow, 45);
+  assert.ok(Number.isNaN(card.read().target));
+});
+
 test("Apply orders WOLF changes so intermediate endpoints remain valid", async () => {
   const card = new Card();
   const sent = [];
@@ -58,3 +75,4 @@ test("Apply refuses a draft when an edited setting has changed externally", asyn
   assert.equal(card.message, "conflict");
   assert.deepEqual(card.draft, { slope: "0.7" });
 });
+

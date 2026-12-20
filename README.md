@@ -12,7 +12,7 @@ A Home Assistant dashboard card for comparing a heat pump's configured heating c
 
 The solid dot is the controller's live target and the ring is the measured flow. Both use the current outdoor temperature. The two markers remain distinguishable when their values coincide. The configured and preview curves are estimates. Controller features such as room compensation, heating schedules and operating modes can affect the actual target.
 
-The Vaillant approximation uses the room target plus `2.55 × max(0, slope × (room target − outdoor))^0.78`, with the configured minimum applied when supplied. The BM-2 model is a straight line between its two configured endpoints and holds the endpoint temperatures beyond them. Match the outside-temperature sensor to the one your controller uses. The card expects temperature values and writable temperature ranges in **degrees Celsius**.
+The Vaillant approximation uses the room target plus `2.55 × max(0, slope × (room target − outdoor))^0.78`, with the configured minimum applied when supplied. The BM-2 model is a straight line between its two configured endpoints and holds the endpoint temperatures beyond them. The optional WOLF `correction` entity supplies the controller's adjustment factor from −4 to +4. The card adds `(design flow − base flow) × correction / 10` to the curve to show the calculated flow in normal heating. See the [WOLF BM-2 manual](https://www.manualslib.de/manual/1008092/Wolf-Bm-2-Ab-Fw-2-80.html?page=82). Match the outside-temperature sensor to the one your controller uses. The card expects temperature values and writable temperature ranges in **degrees Celsius**.
 
 ## Installation
 
@@ -54,6 +54,7 @@ base: number.heating_curve_base
 start: number.heating_curve_start
 design_outdoor: number.heating_curve_design_outdoor_temperature
 design_flow: number.heating_curve_design_flow_temperature
+correction: number.heating_circuit_temperature_adjustment
 allow_edit: false
 ```
 
@@ -62,3 +63,4 @@ Replace the example IDs with your own. The `outdoor`, `target`, `actual` and `mi
 ## Development
 
 The card is a standalone JavaScript module with no build step. Run `node --test test/*.test.mjs` with Node.js 22.
+

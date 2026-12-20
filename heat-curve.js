@@ -16,6 +16,9 @@ const labels = {
   start: ["Curve start temperature", "Startpunkt Heizkurve"],
   design_outdoor: ["Design outdoor temperature", "Normaußentemperatur"],
   design_flow: ["Flow at design outdoor temperature", "Vorlauf bei Normaußentemperatur"],
+  correction: ["BM-2 temperature adjustment (−4 to +4)", "BM-2-Temperaturanpassung (−4 bis +4)"],
+  calculated: ["Calculated flow in normal heating", "Berechneter Vorlauf im Permanentbetrieb"],
+  correction_missing: ["Temperature adjustment unavailable. The base curve is shown.", "Temperaturanpassung nicht verfügbar. Angezeigt wird die Grundkurve."],
   saved: ["Configured curve", "Eingestellte Heizkurve"],
   preview: ["Preview", "Vorschau"],
   apply: ["Apply", "Übernehmen"],
@@ -41,6 +44,10 @@ const numeric = value => typeof value === "number" || (typeof value === "string"
 const finite = Number.isFinite;
 function valueOf(entity, key, hass) {
   if (!entity || ["unavailable", "unknown"].includes(entity.state)) return NaN;
+  if (key === "correction") {
+    const value = numeric(entity.state);
+    return Math.abs(value) <= 4 ? value : NaN;
+  }
   const climate = entity.entity_id.startsWith("climate.");
   const unit = climate ? hass.config?.unit_system?.temperature : entity.attributes?.unit_of_measurement;
   if (key !== "slope" && unit && unit !== "°C") return NaN;
@@ -59,7 +66,10 @@ function calculateFlow(model, outdoor, values) {
     return finite(values.minimum) ? Math.max(values.minimum, flow) : flow;
   }
   const fraction = Math.max(0, Math.min(1, (values.start - outdoor) / (values.start - values.design_outdoor)));
-  return values.base + fraction * (values.design_flow - values.base);
+  const span = values.design_flow - values.base;
+  // BM-2 temperature adjustment is a factor, not a direct offset in degrees.
+  const adjustment = finite(values.correction) ? values.correction / 10 : 0;
+  return values.base + (fraction + adjustment) * span;
 }
 
 const styles = `
@@ -138,8 +148,12 @@ class HeatCurvePanel extends HTMLElement {
     return finite(value) ? value.toLocaleString(locale(this.home), { maximumFractionDigits: digits }) : "—";
   }
   read() {
+    const wolf = this.config.model === "wolf";
     const keys = ["outdoor", "target", "actual", "minimum", ...definitions[this.config.model]];
-    return Object.fromEntries(keys.map(key => [key, valueOf(this.entity(key), key, this.home)]));
+    if (wolf) keys.push("correction");
+    const values = Object.fromEntries(keys.map(key => [key, valueOf(this.entity(key), key, this.home)]));
+    if (wolf && this.config.target === this.config.design_flow) values.target = NaN;
+    return values;
   }
 
   update() {
@@ -180,13 +194,22 @@ class HeatCurvePanel extends HTMLElement {
     const note = this.message || (dirty.length && !valid || changed.length && !canPreview ? "invalid" : "");
     this.el("status").hidden = !note;
     this.el("status").textContent = note ? this.text(note) : "";
-    const readings = ["outdoor", "target", "actual", "minimum"].filter(key => this.config[key]);
-    this.el("live").textContent = readings.length
-      ? readings.map(key => `${this.text(key)} ${this.format(live[key])}${finite(live[key]) ? " °C" : ""}`).join(" · ")
-      : this.text("waiting");
+    const readings = ["outdoor", "target", "actual", "minimum"].filter(key => this.config[key] &&
+      !(model === "wolf" && key === "target" && this.config.target === this.config.design_flow));
+    const items = readings.map(key => `${this.text(key)} ${this.format(live[key])}${finite(live[key]) ? " °C" : ""}`);
+    if (model === "wolf" && this.config.correction) {
+      items.push(`${this.text("correction")} ${this.format(live.correction)}`);
+      if (finite(live.outdoor) && finite(live.correction) && curveAvailable(model, live)) {
+        items.push(`${this.text("calculated")} ${this.format(calculateFlow(model, live.outdoor, live))} °C`);
+      }
+    }
+    this.el("live").textContent = items.join(" · ") || this.text("waiting");
     this.el("hint").textContent = readings.length || keys.some(key => this.config[key])
       ? [model !== "monitor" ? this.text("hint") : "", model === "vaillant" && visibleEditors ? this.text("vaillant_hint") : ""].filter(Boolean).join(" ")
       : "";
+    if (model === "wolf" && this.config.correction && !finite(live.correction)) {
+      this.el("hint").textContent += ` ${this.text("correction_missing")}`;
+    }
     this.draw(live, canPreview ? next : null);
   }
 
@@ -339,6 +362,7 @@ class HeatCurveEditor extends HTMLElement {
         ...["outdoor", "target", "actual"].map(key => entityField(key, readable)),
         ...(model === "wolf" ? [] : [entityField("minimum", readable)]),
         ...definitions[model].map(key => entityField(key, key === "room" ? [...readable, "climate"] : readable)),
+        ...(model === "wolf" ? [entityField("correction", readable)] : []),
         ...(model === "monitor" ? [] : [{ name: "allow_edit", selector: { boolean: {} } }]),
       ];
     }
@@ -360,3 +384,4 @@ if (!customElements.get(tag)) {
 }
 
 export { calculateFlow, curveAvailable };
+
