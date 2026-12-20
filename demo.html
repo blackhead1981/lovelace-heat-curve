@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Heating Curve Panel demo</title>
+<style>
+  body { margin: 0; padding: 24px; background: #edf2f5; font: 16px system-ui; color: #17283b;
+    --primary-text-color: #17283b; --secondary-text-color: #4a5b70; --divider-color: #b8c5d0;
+    --secondary-background-color: #f6f8fb; --primary-color: #146785; }
+  heat-curve-panel { max-width: 640px; margin: auto; }
+</style>
+<heat-curve-panel></heat-curve-panel>
+<script type="module">
+  import "./heat-curve.js";
+  customElements.define("ha-card", class extends HTMLElement {
+    connectedCallback() {
+      Object.assign(this.style, { display: "block", background: "#fff", borderRadius: "18px",
+        border: "1px solid #d5dfe8" });
+    }
+  });
+  const card = document.querySelector("heat-curve-panel");
+  card.setConfig({ model: "wolf", allow_edit: true, outdoor: "sensor.outdoor", target: "sensor.target",
+    actual: "sensor.flow", base: "number.base", start: "number.start",
+    design_outdoor: "number.cold", design_flow: "number.design" });
+  const create = (entity_id, state, min, max, step = 1) => ({
+    entity_id, state: String(state), attributes: { unit_of_measurement: "°C", min, max, step },
+  });
+  card.hass = {
+    language: "en",
+    states: Object.fromEntries([
+      create("sensor.outdoor", 5.3), create("sensor.target", 35.1), create("sensor.flow", 31.7),
+      create("number.base", 25, 10, 50), create("number.start", 20, 10, 30),
+      create("number.cold", -14, -30, 0), create("number.design", 45, 25, 60),
+    ].map(entity => [entity.entity_id, entity])),
+    callService: async () => {},
+  };
+</script>
+</html>

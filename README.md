@@ -2,6 +2,8 @@
 
 A Home Assistant dashboard card for comparing a heat pump's configured heating curve with its current target and measured flow temperatures. Choose the entities in the visual card editor. The card runs in the Home Assistant frontend and uses your existing integration.
 
+![WOLF BM-2 curve with a draft preview and live flow markers, rendered with example data](preview.svg)
+
 | Model | Curve settings |
 | --- | --- |
 | Vaillant | Slope, target room temperature and optional minimum flow |
@@ -14,7 +16,9 @@ The Vaillant approximation uses the room target plus `2.55 × max(0, slope × (r
 
 ## Installation
 
-In HACS, open **Custom repositories**, add the URL of this GitHub repository and select **Dashboard**. Download **Heating Curve Panel**, reload Home Assistant, then add the card from the dashboard's card picker. In a YAML-mode resource setup, register the downloaded JavaScript as a module using its HACS resource path.
+[Open Heating Curve Panel in Home Assistant Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=blackhead1981&repository=lovelace-heat-curve&category=plugin)
+
+In Home Assistant, open **Settings → Marketplace** and add this repository from its GitHub link as a **Dashboard**. Install **Heating Curve Panel**, reload Home Assistant, then add the card from the dashboard's card picker. If you use an older Home Assistant version with HACS, add the same URL under **Custom repositories → Dashboard**. In a YAML-mode resource setup, register the downloaded JavaScript as a module using the path shown by your installation.
 
 For manual installation, copy `heat-curve.js` into `config/www/` and register `/local/heat-curve.js` as a JavaScript module under **Settings → Dashboards → Resources**.
 
