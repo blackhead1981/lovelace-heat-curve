@@ -44,6 +44,40 @@ test("WOLF design flow is never used as the live target", () => {
   assert.ok(Number.isNaN(card.read().target));
 });
 
+test("a draft WOLF adjustment changes only the preview until Apply", async () => {
+  const card = new Card();
+  const calls = [];
+  const correction = {
+    entity_id: "number.adjustment",
+    state: "-3",
+    attributes: { min: -4, max: 4, step: 0.5 },
+  };
+  card.config = { model: "wolf", allow_edit: true, correction: correction.entity_id };
+  card.home = {
+    states: { [correction.entity_id]: correction },
+    callService: async (...args) => calls.push(args),
+  };
+  card.read = () => ({ base: 25, start: 25, design_outdoor: -14, design_flow: 45, outdoor: 5.2, correction: -3 });
+  const nodes = new Map();
+  card.el = id => {
+    if (!nodes.has(id)) nodes.set(id, { parentElement: { firstElementChild: {} }, checkValidity: () => true });
+    return nodes.get(id);
+  };
+  let graph;
+  card.draw = (live, preview) => { graph = { live, preview }; };
+  card.baseline = { correction: -3 };
+  card.draft = { correction: "-2.5" };
+  card.update();
+  assert.equal(card.el("correction").min, "-4");
+  assert.equal(card.el("correction").max, "4");
+  assert.equal(card.el("correction").step, "0.5");
+  assert.equal(graph.live.correction, -3);
+  assert.equal(graph.preview.correction, -2.5);
+  assert.deepEqual(calls, []);
+  await card.apply();
+  assert.deepEqual(calls, [["number", "set_value", { value: -2.5 }, { entity_id: "number.adjustment" }]]);
+});
+
 test("Apply orders WOLF changes so intermediate endpoints remain valid", async () => {
   const card = new Card();
   const sent = [];

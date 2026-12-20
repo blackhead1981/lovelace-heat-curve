@@ -28,6 +28,8 @@ Choose a model and map the entities. Curve and temperature fields accept sensors
 
 Enable **Allow editing curve settings** to show controls for writable entities. The editable domains are `number`, `input_number` and, for the Vaillant room target, `climate`. You can preview changes locally and send them with **Apply**. The card respects the entity's minimum, maximum and step. If several settings change, Home Assistant receives separate service calls. The card can therefore report a failure after another setting was already accepted. A Vaillant room target changed through a climate entity may be a temporary override in scheduled mode.
 
+For WOLF BM-2, a writable `correction` entity also adds a temperature-adjustment control with a range of −4 to +4, constrained by the entity's limits. The preview shows the adjusted curve and the calculated flow at the current outdoor temperature. A sensor can supply the correction for display.
+
 ### Vaillant example
 
 ```yaml

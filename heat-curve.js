@@ -18,6 +18,7 @@ const labels = {
   design_flow: ["Flow at design outdoor temperature", "Vorlauf bei Normaußentemperatur"],
   correction: ["BM-2 temperature adjustment (−4 to +4)", "BM-2-Temperaturanpassung (−4 bis +4)"],
   calculated: ["Calculated flow in normal heating", "Berechneter Vorlauf im Permanentbetrieb"],
+  preview_flow: ["Preview flow at current outdoor temperature", "Vorlauf-Vorschau bei aktueller Außentemperatur"],
   correction_missing: ["Temperature adjustment unavailable. The base curve is shown.", "Temperaturanpassung nicht verfügbar. Angezeigt wird die Grundkurve."],
   saved: ["Configured curve", "Eingestellte Heizkurve"],
   preview: ["Preview", "Vorschau"],
@@ -106,7 +107,7 @@ class HeatCurvePanel extends HTMLElement {
       <div id="actions" hidden><button id="apply" type="button"></button>
       <button id="reset" type="button"></button></div><p id="status" role="status" hidden></p>
       <small id="hint"></small></main></ha-card>`;
-    for (const key of definitions[model]) {
+    for (const key of this.settings()) {
       const wrapper = document.createElement("label");
       const name = document.createElement("span");
       const input = document.createElement("input");
@@ -143,14 +144,17 @@ class HeatCurvePanel extends HTMLElement {
     this.update();
   }
   entity(key) { return this.home?.states[this.config[key]]; }
+  settings() {
+    const { model, correction } = this.config;
+    return model === "wolf" && correction ? [...definitions.wolf, "correction"] : definitions[model];
+  }
   text(key) { return label(this.home, key); }
   format(value, digits = 1) {
     return finite(value) ? value.toLocaleString(locale(this.home), { maximumFractionDigits: digits }) : "—";
   }
   read() {
     const wolf = this.config.model === "wolf";
-    const keys = ["outdoor", "target", "actual", "minimum", ...definitions[this.config.model]];
-    if (wolf) keys.push("correction");
+    const keys = ["outdoor", "target", "actual", "minimum", ...this.settings()];
     const values = Object.fromEntries(keys.map(key => [key, valueOf(this.entity(key), key, this.home)]));
     if (wolf && this.config.target === this.config.design_flow) values.target = NaN;
     return values;
@@ -159,7 +163,7 @@ class HeatCurvePanel extends HTMLElement {
   update() {
     const { model, allow_edit: editable } = this.config;
     const live = this.read();
-    const keys = definitions[model];
+    const keys = this.settings();
     const next = { ...live };
     for (const key of keys) {
       const entity = this.entity(key);
@@ -170,10 +174,11 @@ class HeatCurvePanel extends HTMLElement {
       const [min, max, step] = (climate ? ["min_temp", "max_temp", "target_temp_step"] : ["min", "max", "step"])
         .map(name => numeric(attrs[name]));
       const input = this.el(key);
-      input.parentElement.firstElementChild.textContent = this.text(key) + (key === "slope" ? "" : " (°C)");
+      const degrees = key !== "slope" && key !== "correction";
+      input.parentElement.firstElementChild.textContent = this.text(key) + (degrees ? " (°C)" : "");
       input.parentElement.hidden = editable !== true || (!number && !climate);
-      input.min = finite(min) ? String(min) : "";
-      input.max = finite(max) ? String(max) : "";
+      input.min = finite(min) ? String(key === "correction" ? Math.max(-4, min) : min) : "";
+      input.max = finite(max) ? String(key === "correction" ? Math.min(4, max) : max) : "";
       input.step = finite(step) && step > 0 ? String(step) : "any";
       input.disabled = !!this.busy || !finite(live[key]) || !finite(min) || !finite(max);
       const value = this.draft[key] ?? (finite(live[key]) ? String(live[key]) : "");
@@ -201,6 +206,9 @@ class HeatCurvePanel extends HTMLElement {
       items.push(`${this.text("correction")} ${this.format(live.correction)}`);
       if (finite(live.outdoor) && finite(live.correction) && curveAvailable(model, live)) {
         items.push(`${this.text("calculated")} ${this.format(calculateFlow(model, live.outdoor, live))} °C`);
+      }
+      if (canPreview && finite(live.outdoor) && finite(next.correction)) {
+        items.push(`${this.text("preview_flow")} ${this.format(calculateFlow(model, live.outdoor, next))} °C`);
       }
     }
     this.el("live").textContent = items.join(" · ") || this.text("waiting");
