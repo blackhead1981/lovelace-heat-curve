@@ -1,0 +1,60 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+globalThis.HTMLElement = class {};
+globalThis.window = {};
+const elements = new Map();
+globalThis.customElements = {
+  get: tag => elements.get(tag),
+  define: (tag, element) => elements.set(tag, element),
+};
+const { calculateFlow, curveAvailable } = await import("../heat-curve.js");
+const Card = elements.get("heat-curve-panel");
+
+test("Vaillant minimum and room target influence the preview", () => {
+  const values = { slope: 0.6, room: 20, minimum: 25 };
+  assert.equal(calculateFlow("vaillant", 22, values), 25);
+  assert.ok(calculateFlow("vaillant", 0, values) > 25);
+  assert.ok(calculateFlow("vaillant", 0, { ...values, room: 22 }) > calculateFlow("vaillant", 0, values));
+});
+
+test("WOLF preview interpolates and holds the endpoints", () => {
+  const values = { base: 25, start: 20, design_outdoor: -10, design_flow: 40 };
+  assert.equal(calculateFlow("wolf", 25, values), 25);
+  assert.equal(calculateFlow("wolf", 5, values), 32.5);
+  assert.equal(calculateFlow("wolf", -20, values), 40);
+  assert.equal(curveAvailable("wolf", { ...values, start: -10 }), false);
+  assert.equal(curveAvailable("wolf", { ...values, design_flow: 24 }), false);
+});
+
+test("Apply orders WOLF changes so intermediate endpoints remain valid", async () => {
+  const card = new Card();
+  const sent = [];
+  card.config = { model: "wolf", design_outdoor: "number.cold", start: "number.warm" };
+  card.draft = { design_outdoor: "12", start: "15" };
+  card.baseline = { design_outdoor: -5, start: 10 };
+  card.read = () => ({ ...card.baseline, base: 25, design_flow: 40 });
+  card.el = () => ({ disabled: false });
+  card.update = () => {};
+  card.home = { callService: async (...args) => sent.push(args) };
+  await card.apply();
+  assert.deepEqual(sent, [
+    ["number", "set_value", { value: 15 }, { entity_id: "number.warm" }],
+    ["number", "set_value", { value: 12 }, { entity_id: "number.cold" }],
+  ]);
+  assert.deepEqual(card.draft, {});
+});
+
+test("Apply refuses a draft when an edited setting has changed externally", async () => {
+  const card = new Card();
+  card.config = { model: "vaillant", slope: "number.slope" };
+  card.draft = { slope: "0.7" };
+  card.baseline = { slope: 0.5 };
+  card.read = () => ({ slope: 0.6, room: 20 });
+  card.el = () => ({ disabled: false });
+  card.update = () => {};
+  card.home = { callService: async () => assert.fail("Unexpected service call") };
+  await card.apply();
+  assert.equal(card.message, "conflict");
+  assert.deepEqual(card.draft, { slope: "0.7" });
+});
